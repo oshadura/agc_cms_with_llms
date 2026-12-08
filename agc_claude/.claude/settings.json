@@ -1,0 +1,10 @@
+{
+  "permissions": {
+    "allow": [
+      "Read(/**)",
+      "Edit(/claude_sandbox/**)",
+      "Bash"
+    ],
+    "defaultMode": "default"
+  }
+}

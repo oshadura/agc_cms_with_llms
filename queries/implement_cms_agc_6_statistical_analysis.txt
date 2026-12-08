@@ -1,0 +1,18 @@
+Implement the statistical analysis step for the existing pipeline in ttbar_analysis_pipeline.py, using the histograms saved to ROOT files by the pipeline run in the previous step.
+Assume that all supporting files (utils/ package, corrections.json, cabinetry_config.yml, cabinetry_config_ml.yml, models/, nanoaod_inputs.json, nanoaod_branch_ratios.json) are already present alongside this file and can be imported/used as-is. Do not reimplement their contents, and do not rely on ttbar_analysis_pipeline.ipynb, which will not be provided.
+Create a new code block (separated by an empty line) for each major step.
+
+General info:
+Using the saved histograms, build a cabinetry configuration workspace: load cabinetry_config.yml, build and postprocess templates with a rebinning override (merge bins above a 110 GeV lower edge), build and save the pyhf workspace, and fit it with the parameter of interest being the ttbar normalization factor.
+Produce and save (as .pdf and .png in the figures directory created in the previous step) a pull plot (excluding the ttbar normalization parameter), a correlation matrix plot, and a pre/post-fit data/model comparison plot for both regions with meaningful axis labels.
+If use_inference is set, additionally build a second workspace from cabinetry_config_ml.yml using the already-produced ML histograms, prune it down to the relevant feature channels, match the previous fit result onto this model, and produce the corresponding pre/post-fit data/model comparison plots.
+Finally, write a results.json file containing the POI value and error, formatted as:
+{
+    "poi_val" : x,
+    "poi_err" : y
+}
+where x and y are the value and error of the parameter of interest (ttbar normalization factor), respectively.
+
+After this step, run the ttbar_analysis_pipeline.py file (with a small N_FILES_MAX_PER_SAMPLE for speed) and capture any error output. If there is an error, examine the message and correct it to the best of your ability, then re-run until the file executes without errors and the output looks as expected.
+
+This is the final stage of the pipeline; at this point ttbar_analysis_pipeline.py should run end to end from fileset construction through the fit and results.json output.

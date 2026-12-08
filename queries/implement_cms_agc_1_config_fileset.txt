@@ -1,0 +1,11 @@
+Implement the configuration and fileset construction step of a CMS Open Data ttbar analysis pipeline from scratch in a file called ttbar_analysis_pipeline.py.
+Assume that all supporting files (utils/ package, corrections.json, cabinetry_config.yml, cabinetry_config_ml.yml, models/, nanoaod_inputs.json, nanoaod_branch_ratios.json) are already present alongside this file and can be imported/used as-is. Do not reimplement their contents, and do not rely on ttbar_analysis_pipeline.ipynb, which will not be provided.
+Create a new code block (separated by an empty line) for each major step.
+
+General info:
+Define the global configuration flags: N_FILES_MAX_PER_SAMPLE (number of input files per sample), USE_DASK (toggle Dask executor vs local FuturesExecutor), USE_SERVICEX (toggle ServiceX-based delivery vs direct coffea processing), USE_SERVICEX_UPROOT_RAW (choose the UprootRaw query over func_adl when ServiceX is enabled), USE_SERVICEX_DOWNLOAD (download transformed files instead of remote access), USE_INFERENCE (enable the ML jet-assignment task), and USE_TRITON (use an NVIDIA Triton server for inference instead of local models). These flags are read by later stages of the pipeline, so keep them as clearly named module-level constants near the top of the file.
+Build the "fileset" describing input files and metadata (process, variation, xsec, nevts) for every sample/variation combination using utils.file_input.construct_fileset, driven by N_FILES_MAX_PER_SAMPLE and the AF_NAME / INPUT_FROM_EOS / XCACHE_ATLAS_PREFIX entries of utils.config["benchmarking"]. Print the list of processes obtained and an example of the file/metadata structure so the fileset contents can be sanity-checked before the rest of the pipeline consumes it.
+
+After this step, run the ttbar_analysis_pipeline.py file (with a small N_FILES_MAX_PER_SAMPLE for speed) and capture any error output. If there is an error, examine the message and correct it to the best of your ability, then re-run until the file executes without errors and the output looks as expected.
+
+Do not implement any of the later stages (dataset retrieval, coffea processing, pipeline execution, or plotting/statistical analysis) yet.

@@ -1,0 +1,13 @@
+Implement the dataset retrieval / ServiceX query definition step for the existing pipeline in ttbar_analysis_pipeline.py, building on the configuration flags and fileset already constructed in the previous step.
+Assume that all supporting files (utils/ package, corrections.json, cabinetry_config.yml, cabinetry_config_ml.yml, models/, nanoaod_inputs.json, nanoaod_branch_ratios.json) are already present alongside this file and can be imported/used as-is. Do not reimplement their contents, and do not rely on ttbar_analysis_pipeline.ipynb, which will not be provided.
+Create a new code block (separated by an empty line) for each major step.
+
+General info:
+Define the event and column selection as two equivalent queries: one using func_adl (FuncADL_Uproot) and one using UprootRaw, selectable through the USE_SERVICEX_UPROOT_RAW flag defined in the previous step. Keep the two query implementations side by side so the selection logic is easy to compare.
+Event selection (tree name: Events): exactly one selected lepton, where an electron passes pt > 30 GeV, |eta| < 2.1, cutBased == 4, sip3d < 4, and a muon passes pt > 30 GeV, |eta| < 2.1, tightId, pfRelIso04_all < 0.15; at least four jets passing pt > 25 GeV, |eta| < 2.4, jetId == 6 (the jet pT threshold is intentionally lower than the 30 GeV used later in processing, to leave room for jet-pT systematic variations); and at least one of those jets with btagCSVV2 > 0.5.
+Columns needed downstream: Electron pt/eta/phi/mass/cutBased/sip3d, Muon pt/eta/phi/mass/tightId/sip3d/pfRelIso04_all, Jet mass/pt/eta/phi/qgl/btagCSVV2/jetId. Only include Electron_phi, Electron_mass, Muon_phi, Muon_mass, and event when USE_INFERENCE is set, since they are only needed for the ML task later in the pipeline.
+When USE_SERVICEX is enabled, use servicex.deliver to transform every sample in the fileset in a single bundled request (respecting utils.config["global"]["SERVICEX_IGNORE_CACHE"] and USE_SERVICEX_DOWNLOAD for the delivery mode), then update the fileset's file lists to point at the transformed files and switch the tree name used downstream to "servicex". When USE_SERVICEX is disabled, leave the fileset and tree name untouched so the coffea processor can read directly from the original files.
+
+After this step, run the ttbar_analysis_pipeline.py file (with a small N_FILES_MAX_PER_SAMPLE for speed) and capture any error output. If there is an error, examine the message and correct it to the best of your ability, then re-run until the file executes without errors and the output looks as expected.
+
+Do not implement the later stages (coffea processing, pipeline execution, or plotting/statistical analysis) yet.

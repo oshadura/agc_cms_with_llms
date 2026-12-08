@@ -1,0 +1,12 @@
+Implement the histogram inspection, plotting, and saving step for the existing pipeline in ttbar_analysis_pipeline.py, using the histograms produced by the pipeline run in the previous step.
+Assume that all supporting files (utils/ package, corrections.json, cabinetry_config.yml, cabinetry_config_ml.yml, models/, nanoaod_inputs.json, nanoaod_branch_ratios.json) are already present alongside this file and can be imported/used as-is. Do not reimplement their contents, and do not rely on ttbar_analysis_pipeline.ipynb, which will not be provided.
+Create a new code block (separated by an empty line) for each major step.
+
+General info:
+Produce stacked per-process plots of the nominal "4j1b" (HT) and "4j2b" (reconstructed top mass) histograms, plus comparison plots overlaying nominal against the b-tagging variations (4j1b) and against the jet energy scale/resolution variations (4j2b); if use_inference is set, also plot every ML feature histogram.
+Create a figures directory as a sub-directory of the working sandbox directory if one does not already exist, and save each plot as both a .pdf and a .png file there.
+Save the region histograms and (if use_inference) the ML histograms to ROOT files on disk, so the statistical analysis step below (and any later reruns) can reload them without repeating the full processing stage.
+
+After this step, run the ttbar_analysis_pipeline.py file (with a small N_FILES_MAX_PER_SAMPLE for speed) and capture any error output. If there is an error, examine the message and correct it to the best of your ability, then re-run until the file executes without errors and the output looks as expected.
+
+Do not implement the final stage (statistical analysis) yet.

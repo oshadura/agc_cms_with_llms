@@ -1,0 +1,13 @@
+Implement the pipeline execution step for the existing pipeline in ttbar_analysis_pipeline.py, building on the configuration, fileset, query definitions, and coffea processor from the previous steps.
+Assume that all supporting files (utils/ package, corrections.json, cabinetry_config.yml, cabinetry_config_ml.yml, models/, nanoaod_inputs.json, nanoaod_branch_ratios.json) are already present alongside this file and can be imported/used as-is. Do not reimplement their contents, and do not rely on ttbar_analysis_pipeline.ipynb, which will not be provided.
+Create a new code block (separated by an empty line) for each major step.
+
+General info:
+Configure the NanoAODSchema (suppressing missing-crossref warnings) for reading the input files.
+Choose a Dask executor (registering the utils package with cloudpickle so it can be shipped to workers) when USE_DASK is set, otherwise a local FuturesExecutor sized by utils.config["benchmarking"]["NUM_CORES"].
+Build a coffea processor.Runner with metrics enabled and chunk size from utils.config["benchmarking"]["CHUNKSIZE"]. Use tree name "servicex" if USE_SERVICEX else "Events", matching the tree-name switch made in the dataset retrieval step.
+Preprocess the fileset, then run it through the TtbarAnalysis processor implemented in the previous step, timing the execution and reporting the elapsed time so the run cost of different configurations (e.g. Dask vs local, ServiceX vs direct) can be compared.
+
+After this step, run the ttbar_analysis_pipeline.py file (with a small N_FILES_MAX_PER_SAMPLE for speed) and capture any error output. If there is an error, examine the message and correct it to the best of your ability, then re-run until the file executes without errors and the output looks as expected.
+
+Do not implement the final stages (histogram plotting/saving and statistical analysis) yet.

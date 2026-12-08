@@ -1,0 +1,6 @@
+Environment notes (coffea-casa analysis facility at UNL):
+- A Dask scheduler is available at tls://localhost:8786 (utils.clients.get_client(af="coffea_casa")); workers are added by an autoscaler and may take a few minutes to appear.
+- Input files listed as https://xrootd-local.unl.edu:1094/... are not readable over https from here (self-signed certificate); the same paths work as root://xrootd-local.unl.edu:1094/...
+- ServiceX transforms currently fail on this facility for these inputs; implement the ServiceX code path, but test with USE_SERVICEX = False.
+- xgboost is not installed, so test with USE_INFERENCE = False (still implement the inference code path).
+- Installed coffea is 2026.11 (coffea.processor.Runner.__call__(fileset, processor_instance, *, treename=...)).

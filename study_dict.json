@@ -1,0 +1,72 @@
+{
+    "cms_agc": {
+        "query_files": [
+            "implement_cms_agc"
+        ],
+        "start_dir": "start_files_cms",
+        "study_name": "cms_agc",
+        "clear_sandbox": true,
+        "seq": false,
+        "keep_files": []
+    },
+    "cms_agc_config": {
+        "query_files": [
+            "implement_cms_agc_1_config_fileset"
+        ],
+        "start_dir": "start_files_cms",
+        "study_name": "cms_agc_config_fileset",
+        "clear_sandbox": true,
+        "seq": false,
+        "keep_files": []
+    },
+    "cms_agc_dataset": {
+        "query_files": [
+            "implement_cms_agc_2_dataset_retrieval"
+        ],
+        "start_dir": "start_files_cms_dataset",
+        "study_name": "cms_agc_dataset_retrieval",
+        "clear_sandbox": true,
+        "seq": false,
+        "keep_files": []
+    },
+    "cms_agc_processor": {
+        "query_files": [
+            "implement_cms_agc_3_coffea_processor"
+        ],
+        "start_dir": "start_files_cms_processor",
+        "study_name": "cms_agc_coffea_processor",
+        "clear_sandbox": true,
+        "seq": false,
+        "keep_files": []
+    },
+    "cms_agc_pipeline": {
+        "query_files": [
+            "implement_cms_agc_4_pipeline_execution"
+        ],
+        "start_dir": "start_files_cms_pipeline",
+        "study_name": "cms_agc_pipeline_execution",
+        "clear_sandbox": true,
+        "seq": false,
+        "keep_files": []
+    },
+    "cms_agc_histograms": {
+        "query_files": [
+            "implement_cms_agc_5_histograms_plotting"
+        ],
+        "start_dir": "start_files_cms_histograms",
+        "study_name": "cms_agc_histograms_plotting",
+        "clear_sandbox": true,
+        "seq": false,
+        "keep_files": []
+    },
+    "cms_agc_statistics": {
+        "query_files": [
+            "implement_cms_agc_6_statistical_analysis"
+        ],
+        "start_dir": "start_files_cms_statistics",
+        "study_name": "cms_agc_statistical_analysis",
+        "clear_sandbox": true,
+        "seq": false,
+        "keep_files": []
+    }
+}

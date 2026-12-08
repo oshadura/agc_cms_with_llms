@@ -1,0 +1,43 @@
+Implement a complete CMS Open Data ttbar analysis pipeline from scratch in a file called ttbar_analysis_pipeline.py, reproducing the workflow described below.
+Assume that all supporting files (utils/ package, corrections.json, cabinetry_config.yml, cabinetry_config_ml.yml, models/, nanoaod_inputs.json, nanoaod_branch_ratios.json) are already present alongside this file and can be imported/used as-is. Do not reimplement their contents, and do not rely on ttbar_analysis_pipeline.ipynb, which will not be provided.
+Create a new code block (separated by an empty line) for each major step. The pipeline consists of six main stages, to be implemented in order:
+
+1. Configuration and fileset construction
+Define the global configuration flags: N_FILES_MAX_PER_SAMPLE (number of input files per sample), USE_DASK (toggle Dask executor vs local FuturesExecutor), USE_SERVICEX (toggle ServiceX-based delivery vs direct coffea processing), USE_SERVICEX_UPROOT_RAW (choose the UprootRaw query over func_adl when ServiceX is enabled), USE_SERVICEX_DOWNLOAD (download transformed files instead of remote access), USE_INFERENCE (enable the ML jet-assignment task), and USE_TRITON (use an NVIDIA Triton server for inference instead of local models).
+Build the "fileset" describing input files and metadata (process, variation, xsec, nevts) for every sample/variation combination using utils.file_input.construct_fileset, driven by N_FILES_MAX_PER_SAMPLE and the AF_NAME / INPUT_FROM_EOS / XCACHE_ATLAS_PREFIX entries of utils.config["benchmarking"]. Print the list of processes obtained and an example of the file/metadata structure.
+
+2. Dataset retrieval / ServiceX query definition
+Define the event and column selection as two equivalent queries: one using func_adl (FuncADL_Uproot) and one using UprootRaw, selectable through USE_SERVICEX_UPROOT_RAW.
+Event selection (tree name: Events): exactly one selected lepton, where an electron passes pt > 30 GeV, |eta| < 2.1, cutBased == 4, sip3d < 4, and a muon passes pt > 30 GeV, |eta| < 2.1, tightId, pfRelIso04_all < 0.15; at least four jets passing pt > 25 GeV, |eta| < 2.4, jetId == 6 (the jet pT threshold is intentionally lower than the 30 GeV used later in processing, to leave room for jet-pT systematic variations); and at least one of those jets with btagCSVV2 > 0.5.
+Columns needed downstream: Electron pt/eta/phi/mass/cutBased/sip3d, Muon pt/eta/phi/mass/tightId/sip3d/pfRelIso04_all, Jet mass/pt/eta/phi/qgl/btagCSVV2/jetId. Only include Electron_phi, Electron_mass, Muon_phi, Muon_mass, and event when USE_INFERENCE is set, since they are only needed for the ML task.
+When USE_SERVICEX is enabled, use servicex.deliver to transform every sample in the fileset in a single bundled request (respecting utils.config["global"]["SERVICEX_IGNORE_CACHE"] and USE_SERVICEX_DOWNLOAD for the delivery mode), then update the fileset's file lists to point at the transformed files and switch the tree name used downstream to "servicex".
+
+3. Event processing: coffea processor
+Implement a coffea processor.ProcessorABC subclass (e.g. TtbarAnalysis) constructed with use_inference and use_triton flags.
+Histograms: one histogram per analysis region, "4j1b" (control region) and "4j2b" (signal region), binned per utils.config["global"]["NUM_BINS"/"BIN_LOW"/"BIN_HIGH"], categorized by process and by systematic variation, using weighted storage. When use_inference is set, also build one histogram per ML feature (utils.config["ml"]["FEATURE_NAMES"], with per-feature binning from utils.config["ml"]["BIN_LOW"/"BIN_HIGH"] and axis labels from utils.config["ml"]["FEATURE_DESCRIPTIONS"]).
+Load event-weight correction functions from corrections.json via correctionlib.
+Per-event normalization: for MC, weight = xsec * lumi / nevts_total using metadata xsec/nevts and lumi = 3378 /pb; data events get weight 1.
+Object selection: electrons with pt > 30 GeV, |eta| < 2.1, cutBased == 4, sip3d < 4; muons with pt > 30 GeV, |eta| < 2.1, tightId, sip3d < 4, pfRelIso04_all < 0.15; jets with pt > 30 GeV, |eta| < 2.4, isTightLeptonVeto.
+Region selection: exactly one selected lepton (electron or muon) and at least four selected jets; region "4j1b" additionally requires exactly one jet with btagCSVV2 > 0.5, region "4j2b" requires at least two such jets.
+Observable: in "4j1b", the scalar sum of selected jet pT; in "4j2b", the mass of the reconstructed hadronic top, taken as the trijet combination (built from all 3-jet combinations of selected jets, requiring at least one jet in the combination to pass the b-tag threshold) with the largest combined pT.
+Systematics (only computed when the sample's own metadata variation is "nominal"; other variations, e.g. ttbar__scaledown, are filled directly under their own name): two jet-kinematic variations applied before object/region selection by rescaling jet pT (pt_scale_up: scale by 1.03; pt_res_up: scale using a jet-pT-resolution smearing helper), and event-weight variations evaluated from the correctionlib event_systematics corrections — four b-tagging variations (btag_var_0 through btag_var_3, each with an up/down direction evaluated using the pT of the corresponding jet index) applied to all processes, plus a scale_var up/down weight variation applied only to the wjets process.
+ML inference (region "4j2b" only, when use_inference is set): build per-event-permutation jet/lepton features (capped at a maximum number of jets), split events by event-number parity to pick between two pretrained models (or two versions of a Triton-served model), run inference, and select the feature set corresponding to the highest-scoring permutation to fill the ML histograms, using the same process/variation/weight bookkeeping as the main histograms.
+Processor output: number of events processed per dataset, the region histogram dictionary, and (if use_inference) the ML histogram dictionary.
+
+4. Pipeline execution
+Configure the NanoAODSchema (suppressing missing-crossref warnings) and choose a Dask executor (registering the utils package with cloudpickle so it can be shipped to workers) when USE_DASK is set, otherwise a local FuturesExecutor sized by utils.config["benchmarking"]["NUM_CORES"]. Build a coffea processor.Runner with metrics enabled and chunk size from utils.config["benchmarking"]["CHUNKSIZE"]. Use tree name "servicex" if USE_SERVICEX else "Events". Preprocess the fileset, then run it through the processor from stage 3, timing the execution and reporting the elapsed time.
+
+5. Inspecting, plotting, and saving histograms
+Produce stacked per-process plots of the nominal "4j1b" (HT) and "4j2b" (reconstructed top mass) histograms, plus comparison plots overlaying nominal against the b-tagging variations (4j1b) and against the jet energy scale/resolution variations (4j2b); if use_inference is set, also plot every ML feature histogram. Create a figures directory as a sub-directory of the working sandbox directory if one does not already exist, and save each plot as both a .pdf and a .png file there. Save the region histograms and (if use_inference) the ML histograms to ROOT files on disk.
+
+6. Statistical analysis
+Using the saved histograms, build a cabinetry configuration workspace: load cabinetry_config.yml, build and postprocess templates with a rebinning override (merge bins above a 110 GeV lower edge), build and save the pyhf workspace, and fit it with the parameter of interest being the ttbar normalization factor. Produce and save (as .pdf and .png in the figures directory) a pull plot (excluding the ttbar normalization parameter), a correlation matrix plot, and a pre/post-fit data/model comparison plot for both regions with meaningful axis labels. If use_inference is set, additionally build a second workspace from cabinetry_config_ml.yml using the already-produced ML histograms, prune it down to the relevant feature channels, match the previous fit result onto this model, and produce the corresponding pre/post-fit data/model comparison plots.
+Finally, write a results.json file containing the POI value and error, formatted as:
+{
+    "poi_val" : x,
+    "poi_err" : y
+}
+
+After each stage, run the ttbar_analysis_pipeline.py file (with a small N_FILES_MAX_PER_SAMPLE for speed) and capture any error output. If there is an error, examine the message and correct it to the best of your ability, then re-run until the file executes without errors and the output looks as expected.
+
+I hope you have all the necessary files to run this and implement, let me know if you seem to be missing anything.

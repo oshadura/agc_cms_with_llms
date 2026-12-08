@@ -1,0 +1,15 @@
+run_archives/*
+!run_archives/README.md
+generated_files/*
+!generated_files/README.md
+analyser_plots/*
+!analyser_plots/README.md
+agc_claude/claude_sandbox/
+agc_claude/temp_stash/
+agc_claude/.container/
+agc_claude/.claude/settings.local.json
+servicex.yaml
+# cabinetry template cache (HistogramFolder in cabinetry_config*.yml), rebuilt on every fit
+**/histograms/*.npz
+__pycache__/
+.ipynb_checkpoints/
