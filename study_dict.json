@@ -68,5 +68,18 @@
         "clear_sandbox": true,
         "seq": false,
         "keep_files": []
+    },
+    "bench_ht_4j1b": {
+        "query_files": [
+            "bench_ht_4j1b"
+        ],
+        "start_dir": null,
+        "study_name": "bench_ht_4j1b",
+        "clear_sandbox": true,
+        "seq": false,
+        "keep_files": [],
+        "runners": [
+            "remote"
+        ]
     }
 }

@@ -1,0 +1,23 @@
+{
+  "name": "coffea-casa-unl",
+  "description": "coffea-casa at UNL, reached through the facility's MCP gateway (JupyterHub session, notebook and HTCondor tools)",
+  "mcp": {
+    "name": "cms-af",
+    "transport": "http",
+    "url": ""
+  },
+  "vars": {
+    "session_image": "coffea-2026-04-0-alma9-image-and-vscode",
+    "data_prefix": "root://xrootd-local.unl.edu:1094//store/user/AGC/nanoAOD",
+    "bench_repo": "https://github.com/oshadura/agc_cms_with_llms",
+    "dask_scheduler": "tls://localhost:8786",
+    "workers_max": "10"
+  },
+  "notes": [
+    "The analysis runs in your JupyterHub session at the facility, not on this machine. Reach it only through the tools of the MCP server; this machine has no shell for you.",
+    "Input files listed as https://xrootd-local.unl.edu:1094/... are not readable over https from the session (self-signed certificate); the same paths work as root://xrootd-local.unl.edu:1094/...",
+    "A Dask scheduler is available in the session at tls://localhost:8786; workers are added by an autoscaler and may take a few minutes to appear.",
+    "ServiceX transforms currently fail at this facility for these inputs; test with USE_SERVICEX = False.",
+    "xgboost is not installed, so test with USE_INFERENCE = False."
+  ]
+}
