@@ -1,6 +1,7 @@
 from prompts import Prompt, PromptDict
 from claude_controller import promptClaude, extractQueryFromFile
 import argparse
+import bench
 import json
 import shutil
 import os
@@ -25,6 +26,9 @@ class Trial:
     # Initialize starting files, copy them from 'start_files' directory to 'claude_sandbox' directory
     # ADD FUNCTIONALITY TO CHOOSE WHICH STARTING DIRECTORY TO COPY FILES FROM, FOR DIFFERENT STUDIES
     def initialize_start_files(self, exclude=['.ipynb_checkpoints']):
+        if not self.start_dir:  # benchmark tasks that bring their own files (e.g. remote runs)
+            print("No starting files for this study.")
+            return
         # Get the start_directory
         starting_dir = os.path.join('../start_files', self.start_dir)
         print(f"Starting files will be pulled from the {starting_dir} directory.")
@@ -368,6 +372,9 @@ def main():
 
     args = parse_args()
     config = STUDIES[args.study]
+    runners = config.get("runners")
+    if runners and bench.RUNNER not in runners:
+        raise SystemExit(f"Study {args.study} runs only with AGC_RUNNER in {runners} (now: {bench.RUNNER}). See BENCHMARK.md.")
     # files left in claude_sandbox between trials (e.g. a servicex.yaml); none needed on coffea-casa
     keep_files = config.get("keep_files", [])
     if not os.path.isdir("claude_sandbox"):

@@ -71,6 +71,7 @@ Claude produced into `generated_files/`.
 | `cms_agc_pipeline` | `implement_cms_agc_4_pipeline_execution` | `start_files_cms_pipeline` | stage 4: executor, `Runner`, processing |
 | `cms_agc_histograms` | `implement_cms_agc_5_histograms_plotting` | `start_files_cms_histograms` | stage 5: plots and saving histograms |
 | `cms_agc_statistics` | `implement_cms_agc_6_statistical_analysis` | `start_files_cms_statistics` | stage 6: cabinetry workspace, fit, `results.json` |
+| `bench_ht_4j1b` | `bench_ht_4j1b` | none | benchmark: H<sub>T</sub> in 4j1b for one ttbar file, through a facility's MCP server (`AGC_RUNNER=remote` only; see [BENCHMARK.md](BENCHMARK.md)) |
 
 The per-stage start files contain the reference implementation of all earlier stages.
 
@@ -92,11 +93,18 @@ python ../study_analyser.py cms_agc_iter0001   # plot poi_val ± poi_err (ttbar_
   interactively, and in `-p` mode anything needing approval is refused.
   **There is no filesystem isolation in this mode**: Claude runs as your user and can
   write outside the sandbox (e.g. scratch files in `/tmp`).
+- **`AGC_RUNNER=remote`**: runs `claude -p` on a laptop that reaches the facility only
+  through its MCP server: no built-in tools except Skill, only the MCP server of the
+  facility profile in `benchmarks/facilities/` (`AGC_FACILITY`). See [BENCHMARK.md](BENCHMARK.md).
 - **`AGC_RUNNER=apptainer`**: the original isolated mode, via `agc_claude/run_automate.sh`
   (needs apptainer, `agc_claude/.container/image.sif`, and a token from
   `claude setup-token`; see the comments in that script).
 
-`AGC_TIMEOUT` (seconds, default 3600) limits each query.
+`AGC_TIMEOUT` (seconds, default 3600) limits each query. `AGC_SKILLS=0` turns the skills off,
+`AGC_MODEL` picks the model. The local and remote runners use `--output-format stream-json`:
+each trial's archive record gets the final answer as `output_log` and a `metrics` record
+(tools called, tool errors, turns, tokens, cost, time), and the raw stream is kept in
+`run_archives/streams/`. `python ../bench_report.py <archives>` prints one row per trial.
 
 `agc_claude/env_notes.txt` tells Claude facts about coffea-casa that are not part of the
 task itself: Dask scheduler address, xrootd vs https access, ServiceX status, missing
@@ -156,7 +164,11 @@ Changes relative to upstream, so that it runs on coffea-casa with coffea 2026
 
 ```
 agc_cms_with_llms/
-├── claude_controller.py   # interactive REPL; promptClaude() launches Claude (local or apptainer)
+├── BENCHMARK.md           # the agent benchmark: run grid, tasks, facility profiles, scoring
+├── claude_controller.py   # interactive REPL; promptClaude() launches Claude (local, remote or apptainer)
+├── bench.py               # runners, facility profiles, stream-json metrics
+├── bench_report.py        # one row per trial from run_archives/*.jsonl
+├── benchmarks/            # check_histograms.py, facilities/<name>.json
 ├── study_manager.py       # CLI for repeated trials of a study from study_dict.json
 ├── study_dict.json        # CMS study registry
 ├── prompts.py             # Prompt / PromptDict data model + JSONL (de)serialization

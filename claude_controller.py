@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 import subprocess
 import shutil
 import pty
@@ -7,6 +9,7 @@ import json
 import time
 from prompts import Prompt, PromptDict
 from analyze import compare_configs
+import bench
 
 ### THIS SCRIPT MUST BE RUN FROM THE agc_claude DIRECTORY, OTHERWISE FILE PATHS WILL NOT WORK PROPERLY ###
 
@@ -54,25 +57,30 @@ def extractQueryFromFile(filename: str):
         print("File not found.")
         return None, None
     
-# How Claude is launched:
-#   AGC_RUNNER=local (default): run `claude -p` directly on this machine (e.g. coffea-casa),
-#       with claude_sandbox/ as its working directory. Skills are still picked up from
-#       agc_claude/.claude/skills. There is NO filesystem isolation in this mode.
-#   AGC_RUNNER=apptainer: run through ./run_automate.sh inside the apptainer container.
-# AGC_TIMEOUT sets the wall-clock limit in seconds for one query (default 3600).
-RUNNER = os.environ.get("AGC_RUNNER", "local")
-TIMEOUT = int(os.environ.get("AGC_TIMEOUT", "3600"))
-# Tools are granted on the command line: permissions.allow entries in .claude/settings.json
-# are ignored for directories that have never been trusted interactively, and in -p mode
-# anything needing approval is refused.
-ALLOWED_TOOLS = ["Bash", "Read", "Edit", "Write", "Skill", "Glob", "Grep"]
-# Optional facility-specific notes (e.g. coffea-casa Dask/xrootd details), prepended to every query
+# How Claude is launched: AGC_RUNNER, AGC_FACILITY, AGC_SKILLS, AGC_MODEL and AGC_TIMEOUT,
+# described in bench.py and in BENCHMARK.md.
+#   local (default): `claude -p` on this machine (e.g. coffea-casa), with claude_sandbox/ as its
+#       working directory and a shell. Skills are picked up from agc_claude/.claude/skills.
+#       There is NO filesystem isolation in this mode.
+#   remote: `claude -p` on a laptop, reaching the facility only through its MCP server.
+#   apptainer: run through ./run_automate.sh inside the apptainer container.
+RUNNER = bench.RUNNER
+TIMEOUT = bench.TIMEOUT
+# Optional facility-specific notes (e.g. coffea-casa Dask/xrootd details), prepended to every
+# query in the local and apptainer runners. The remote runner uses the profile's notes instead.
 ENV_NOTES_FILE = "env_notes.txt"
+# Raw stream-json logs of each query, next to the study archives
+STREAM_DIR = "../run_archives/streams"
 
 
-def buildPrompt(query: str):
+def buildPrompt(query: str, profile: dict | None = None):
     parts = [prompt_prefix]
-    if os.path.exists(ENV_NOTES_FILE):
+    if profile is not None:
+        notes = profile.get("notes", [])
+        if notes:
+            parts.append(f"Environment notes ({profile['name']}):\n" + "\n".join(f"- {n}" for n in notes))
+        query = bench.fill(query, profile.get("vars", {}))
+    elif os.path.exists(ENV_NOTES_FILE):
         with open(ENV_NOTES_FILE, encoding="utf-8") as f:
             parts.append(f.read())
     parts.append(query)
@@ -83,27 +91,43 @@ def buildPrompt(query: str):
 def promptClaude(identifier: str, query: str):
     # Record how many seconds it took to run the query
     start_time = time.perf_counter()
-    full_prompt = buildPrompt(query)
+    profile = bench.load_facility() if RUNNER == "remote" else None
+    full_prompt = buildPrompt(query, profile)
     if RUNNER == "apptainer":
         cmd, cwd = ["./run_automate.sh", full_prompt], None
-    elif RUNNER == "local":
-        cmd = ["claude", "-p", full_prompt, "--allowedTools", *ALLOWED_TOOLS, "--permission-mode", "acceptEdits"]
+    else:
+        cmd = bench.build_command(full_prompt, profile)
         cwd = "claude_sandbox"
         os.makedirs(cwd, exist_ok=True)
-    else:
-        raise ValueError(f"Unknown AGC_RUNNER '{RUNNER}' (expected 'local' or 'apptainer')")
-    print(f"Running Claude ({RUNNER} mode, timeout {TIMEOUT}s)...")
+    print(f"Running Claude ({RUNNER} mode, skills {'on' if bench.SKILLS else 'off'}, timeout {TIMEOUT}s)...")
     try:
-        process = subprocess.run(cmd, cwd=cwd, capture_output=True, text=True, timeout=TIMEOUT)
+        process = subprocess.run(cmd, cwd=cwd, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=TIMEOUT)
         stdout, stderr, returncode = process.stdout, process.stderr, process.returncode
     except subprocess.TimeoutExpired as e:
         to_str = lambda b: b.decode(errors="replace") if isinstance(b, bytes) else (b or "")
         stdout, stderr, returncode = to_str(e.stdout), to_str(e.stderr) + f"\nTIMEOUT after {TIMEOUT}s", 124
+
+    metrics = None
+    if RUNNER != "apptainer":
+        # Keep the raw stream, then reduce it to the final answer and the run metrics
+        os.makedirs(STREAM_DIR, exist_ok=True)
+        stream_file = os.path.join(STREAM_DIR, f"{identifier}_{time.strftime('%Y%m%d-%H%M%S')}.jsonl")
+        with open(stream_file, "w", encoding="utf-8") as f:
+            f.write(stdout)
+        stdout, metrics = bench.parse_stream(stdout)
+        metrics.update(bench.run_info(profile))
+        metrics["wall_s"] = round(time.perf_counter() - start_time, 1)
+        metrics["stream_file"] = stream_file
     print("returncode:", returncode)
     print("stdout:\n", stdout)
     print("stderr:\n", stderr)
+    if metrics is not None:
+        print("metrics:", json.dumps(metrics))
+        down = {name: status for name, status in (metrics.get("mcp_servers") or {}).items() if status != "connected"}
+        if RUNNER == "remote" and down:
+            print(f"WARNING: MCP server not connected: {down}. Log in once interactively; see BENCHMARK.md.")
 
-    prompt = Prompt(identifier, query, stdout, stderr, returncode, (returncode == 0))
+    prompt = Prompt(identifier, query, stdout, stderr, returncode, (returncode == 0), metrics=metrics)
     print("Saved prompt object")
     end_time = time.perf_counter()
     print(f"Time taken to run query: {end_time - start_time:.4f} seconds")

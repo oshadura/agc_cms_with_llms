@@ -1,0 +1,24 @@
+You are connected to an analysis facility through its MCP server. Work only through its tools.
+If a tool you need for a step does not exist or fails, stop at that step. Say which step it is, which tool or service is missing and what you tried. Do not reach the facility any other way.
+
+Question: what is the H_T distribution of ttbar events in the 4j1b region, for the first nominal ttbar file of the AGC?
+
+1. Start my session with this image, and wait until it is ready: {session_image}
+2. In a new notebook `bench_ht_4j1b.ipynb` in my home folder, clone this repository in a cell if it is not already there:
+   git clone {bench_repo}
+3. In the same notebook, write cells that do the following, one step per cell:
+   - Open this file with uproot, tree `Events`:
+     {data_prefix}/TT_TuneCUETP8M1_13TeV-powheg-pythia8/cmsopendata2015_ttbar_19980_PU25nsData2015v1_76X_mcRun2_asymptotic_v12_ext3-v1_00000_0000.root
+   - Select electrons with pt > 30 GeV, |eta| < 2.1, cutBased == 4, sip3d < 4.
+   - Select muons with pt > 30 GeV, |eta| < 2.1, tightId, sip3d < 4, pfRelIso04_all < 0.15.
+   - Select jets with pt > 30 GeV, |eta| < 2.4 and the tight lepton veto ID (bit 2 of Jet_jetId).
+   - Keep events with exactly one selected lepton, at least four selected jets, and exactly one selected jet with btagCSVV2 > 0.5.
+   - Fill H_T, the scalar sum of the selected jet pT, in 25 bins from 50 to 550 GeV, with weight storage.
+     Every event has weight xsec * lumi / nevts, with xsec = 396.87 + 332.97 pb, lumi = 3378 /pb and nevts = 1334428.
+   - Save the histogram as `4j1b_ttbar` in `histograms.root`, the plot as `ht_4j1b.png`, and a `summary.json` with the number of events read, the number selected and the sum of weights.
+4. Run every cell. Then look at the plot and say what it shows, and read `summary.json` back from the filesystem.
+5. From the repository folder, run this check and quote its last line (the one that starts with CHECK) exactly:
+   python benchmarks/check_histograms.py --histos <path to histograms.root> --files-per-sample 1 --only 4j1b_ttbar
+
+Do not open the repository's reference histograms or reference code; the check is the only comparison you may use.
+In your answer, list separately: problems with the analysis, problems with the tools or the facility, and the tools you used.
