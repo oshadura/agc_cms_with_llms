@@ -1,0 +1,7 @@
+{
+  "description": "ttbar_norm from cms_original_agc with N_FILES_MAX_PER_SAMPLE=2, USE_DASK=True, USE_SERVICEX=False, USE_INFERENCE=False",
+  "poi_val": 0.9481150632910512,
+  "poi_err": 0.09647035741581012,
+  "recorded_by": "coffea-casa at UNL, image cc-dask-alma9:2026.12.01-noml, 2026-12-11; its histograms pass check_histograms.py (124 of 124)",
+  "agc_cms_with_llms_commit": "0cba4a6"
+}

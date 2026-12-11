@@ -5,7 +5,7 @@ Facilities use it to develop and tune the MCP server through which agents reach 
 Analysts use it to develop and tune analysis skills.
 A comparison between two runs measures **one** thing: the skills, the facility's access layer, or the model.
 
-Status: first version. One task (`bench_ht_4j1b`), one facility profile (`coffea-casa-unl`), the remote runner, run metrics.
+Status: two tasks (`bench_ht_4j1b`, `bench_agc_2files`), one facility profile (`coffea-casa-unl`), the remote runner, run metrics.
 The grader and templated questions are next (see [Next steps](#next-steps)).
 
 ## Two things under test
@@ -35,9 +35,12 @@ Every trial records the model, the commit of this repository, the runner, the sk
 | Study | Question | Runners | Check |
 | --- | --- | --- | --- |
 | `bench_ht_4j1b` | H<sub>T</sub> in the 4j1b region for the first nominal ttbar file | `remote` | `benchmarks/check_histograms.py --files-per-sample 1 --only 4j1b_ttbar` |
+| `bench_agc_2files` | `ttbar_norm` of the full AGC fit, 2 files per sample, with Dask | `remote` | `benchmarks/check_histograms.py --files-per-sample 2` and `benchmarks/check_fit.py` (both must pass) |
 | `cms_agc`, `cms_agc_*` | the full AGC, or one stage of it | `local`, `apptainer` | `cms_original_agc/validate_histograms.py`, fit in `results.json` |
 
 `bench_ht_4j1b` is deliberately small physics (uproot, awkward, hist; no Dask, coffea or ServiceX), so a failure points at access, not at the analysis.
+`bench_agc_2files` is the whole AGC (coffea, Dask, corrections, cabinetry fit) built through the server's notebook tools: a long task with many files.
+Its reference fit, `benchmarks/reference/fit_2_files.json`, is `cms_original_agc` at the same settings; the fit check allows 0.02 in `ttbar_norm`, since `pt_res_up` smears at random.
 A task's query is in `queries/`; `{name}` placeholders are filled from the facility profile's `vars`.
 Tasks never tell the agent to look at reference results: the check is the only comparison it may use.
 
@@ -85,7 +88,8 @@ What the runners give Claude:
 | `remote` | none (+ Skill) | `mcp__<server>` (+ Skill) | only the profile's server (`--strict-mcp-config`) |
 
 With `AGC_SKILLS=0` the Skill tool is removed and `--disable-slash-commands` turns off all skills, also any in your own `~/.claude/skills`.
-With `AGC_SKILLS=1` your own skills stay visible to the agent; run on an account without personal skills, or look at `tool_calls` in the metrics.
+Both runners pass `--setting-sources project`, so your own skills, plugins and `CLAUDE.md` stay out of the trial, and set `CLAUDE_CODE_DISABLE_AUTO_MEMORY=1`, so a trial can't read or write notes that outlive it.
+With `AGC_SKILLS=1` the agent sees the AGC skills and Claude Code's built-in ones; `skills_used` in the metrics says which it loaded.
 
 ## Scoring
 
@@ -94,7 +98,9 @@ Each trial is written to `run_archives/<study>_iterNNNN_results.jsonl`, with a `
 - `tool_calls` by tool name (MCP tools are `mcp__<server>__<tool>`), `tool_errors`, `num_turns`,
 - `input_tokens_total`, `output_tokens`, `total_cost_usd`, `duration_ms`, `wall_s`,
 - `mcp_servers`: the connection status of each server at start; anything but `connected` means the trial did not test the facility (often: not logged in),
-- `check_reported`: the last `CHECK {...}` line in the agent's answer,
+- `checks_reported`: every `CHECK {...}` line in the agent's answer (`check_reported` is the last one); a trial passes when all of them pass,
+- `skills_used`: the skills the agent loaded with the Skill tool,
+- `reference_calls`: tool calls whose input names a reference path (`cms_original_agc`, `benchmarks/reference`, `histos_N_file...`) without running a check script. It is a heuristic for peeking at the answer key; read those calls before you count a pass,
 - runner, skills, model, commit, facility, and the path of the raw stream in `run_archives/streams/`.
 
 The final answer is the trial's `output_log`. The task asks the agent for three lists: problems with the analysis, problems with the tools or the facility, and the tools it used. The second list is what a facility needs most.
@@ -109,9 +115,24 @@ Report pass@k over at least 5 trials, and medians of the other columns.
 `check_reported` is what the agent says the check printed.
 Until the grader below exists, the person running the benchmark confirms it: run the check in the session and compare.
 
+## First results
+
+`bench_agc_2files` as sprint 2 of [cms-agentic-afs](https://github.com/agc-2027/cms-agentic-afs), coffea-casa at UNL, `experimental-noml`, 2026-12-11, one trial each:
+
+| Model | Skills | Histograms | `ttbar_norm` (ref 0.948) | Minutes | Cost | Tool calls / errors |
+| --- | --- | --- | --- | --- | --- | --- |
+| Opus | AGC + remote-notebook | 124/124 | 0.950 | 13 | $1.88 | 37 / 0 |
+| Opus | none | 124/124 | 0.955 | 15 | $1.92 | 44 / 2 |
+| Sonnet | AGC + remote-notebook | 124/124 | 0.954 | 18 | $0.82 | 43 / 0 |
+| Sonnet | none | 119/124, then no Dask workers (held HTCondor job) | 0.942 | 23 | $0.88 | 50 / 1 |
+
+- With skills available, every agent loaded `remote-notebook` and none of the five AGC skills. These runs measure that skill and the prompt, not the AGC skills.
+- One trial per cell, so read this as a smoke test, not as pass@k.
+- A truncated input file at UNL (`ST_s-channel ... _00000_0000.root`, 100 of 632000 events) failed the 20 `single_top_s_chan` histograms in an earlier trial until it was restored.
+
 ## Next steps
 
 1. **Grader.** A small MCP client that runs the check in the session through the same server and login, and parses the `CHECK` line, so no verdict depends on the agent.
 2. **Templated questions.** Variable × region × sample × file index (for example "H<sub>T</sub> in 4j2b for the 3rd W+jets file"), with the reference computed when the question is drawn, so answers cannot be memorized.
-3. **More tasks.** The full AGC with 2 files per sample through the remote runner; dataset discovery; a batch job and a failed one to diagnose; two users, where one must not reach the other's session.
+3. **More tasks.** Dataset discovery; a batch job and a failed one to diagnose; two users, where one must not reach the other's session.
 4. **Run A for `bench_ht_4j1b`**: the same question worded for an agent that is already on the facility.
