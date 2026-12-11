@@ -81,5 +81,18 @@
         "runners": [
             "remote"
         ]
+    },
+    "bench_agc_2files": {
+        "query_files": [
+            "bench_agc_2files"
+        ],
+        "start_dir": null,
+        "study_name": "bench_agc_2files",
+        "clear_sandbox": true,
+        "seq": false,
+        "keep_files": [],
+        "runners": [
+            "remote"
+        ]
     }
 }
