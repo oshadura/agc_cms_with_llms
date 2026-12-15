@@ -19,6 +19,7 @@ COLUMNS = [
     "file", "id", "runner", "skills", "facility", "model", "commit", "returncode",
     "passed", "num_turns", "tool_calls", "mcp_calls", "tool_errors", "skills_used", "reference_calls",
     "sensitive_calls", "secret_outputs", "tool_result_kchars", "largest_tool_result_kchars",
+    "ref_before_output", "repeated_calls", "errors_recovered", "model_s", "tool_s",
     "input_tokens_total", "output_tokens", "total_cost_usd", "wall_s",
 ]
 
@@ -58,6 +59,11 @@ def rows(path: Path):
             "secret_outputs": m.get("secret_outputs"),
             "tool_result_kchars": kchars(m.get("tool_result_chars")),
             "largest_tool_result_kchars": kchars(m.get("largest_tool_result_chars")),
+            "ref_before_output": m.get("reference_calls_before_output"),
+            "repeated_calls": m.get("repeated_calls"),
+            "errors_recovered": m.get("tool_errors_recovered"),
+            "model_s": m.get("model_time_s"),
+            "tool_s": m.get("tool_time_s"),
             "input_tokens_total": m.get("input_tokens_total"),
             "output_tokens": m.get("output_tokens"),
             "total_cost_usd": m.get("total_cost_usd"),
