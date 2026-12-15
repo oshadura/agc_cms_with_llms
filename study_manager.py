@@ -375,6 +375,8 @@ def main():
     runners = config.get("runners")
     if runners and bench.RUNNER not in runners:
         raise SystemExit(f"Study {args.study} runs only with AGC_RUNNER in {runners} (now: {bench.RUNNER}). See BENCHMARK.md.")
+    if bench.RUNNER == "remote":
+        bench.require_mcp(bench.load_facility())  # a trial without the facility would only measure the login
     # files left in claude_sandbox between trials (e.g. a servicex.yaml); none needed on coffea-casa
     keep_files = config.get("keep_files", [])
     if not os.path.isdir("claude_sandbox"):

@@ -70,6 +70,48 @@ def mcp_config(profile: dict) -> str:
     return json.dumps({"mcpServers": {mcp["name"]: {"type": mcp.get("transport", "http"), "url": mcp["url"]}}})
 
 
+def mcp_status(profile: dict) -> str:
+    """Connection status of the profile's MCP server, as `claude -p` sees it at start.
+
+    Reads only the init event and stops claude before the first model call, so it costs
+    nothing. Claude Code keeps MCP logins per server name: a profile whose mcp.name was
+    never logged in reports "needs-auth" even if the same URL is logged in under another name.
+    """
+    cmd = ["claude", "-p", "Reply OK.", "--output-format", "stream-json", "--verbose", "--setting-sources", "project",
+           "--mcp-config", mcp_config(profile), "--strict-mcp-config", "--tools", ""]
+    name = profile["mcp"]["name"]
+    with subprocess.Popen(cmd, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, env=run_env()) as proc:
+        try:
+            for line in proc.stdout:
+                try:
+                    event = json.loads(line)
+                except json.JSONDecodeError:
+                    continue
+                if event.get("type") == "system" and event.get("subtype") == "init":
+                    for server in event.get("mcp_servers", []):
+                        if server.get("name") == name:
+                            return str(server.get("status"))
+                    return "missing"
+            return "no init event"
+        finally:
+            proc.kill()
+
+
+def require_mcp(profile: dict) -> None:
+    """Stop before any trial if the profile's MCP server is not connected."""
+    status = mcp_status(profile)
+    if status != "connected":
+        name = profile["mcp"]["name"]
+        raise SystemExit(
+            f"MCP server '{name}' of facility '{profile['name']}' is {status}, not connected, so a trial would not "
+            f"reach the facility. Log in once with the same config, then retry:\n"
+            f"  claude --mcp-config \"$(python ../bench.py)\" --strict-mcp-config     # then /mcp, authenticate '{name}'\n"
+            f"Logins are kept per server name: if you are logged in to this URL under another name, "
+            f"set mcp.name in benchmarks/facilities/{profile['name']}.json to that name instead. See BENCHMARK.md."
+        )
+    print(f"MCP server '{profile['mcp']['name']}' is connected.")
+
+
 def fill(text: str, values: dict) -> str:
     """Replace {key} for the keys of a facility profile's vars; leave any other braces alone."""
     for key, value in values.items():

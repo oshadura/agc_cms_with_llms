@@ -77,6 +77,10 @@ claude --mcp-config "$(python ../bench.py)" --strict-mcp-config      # then /mcp
 python ../study_manager.py bench_ht_4j1b -n 5
 ```
 
+Claude Code keeps MCP logins per server name, and the name is the profile's `mcp.name`.
+If you are already logged in to the facility's URL under another name (for example from your own `claude mcp add`), set `mcp.name` in the profile to that name, or log in again under the profile's name.
+In remote mode `study_manager.py` checks the server first and stops before any trial if it is not `connected`; the check starts `claude` and stops it before the first model call, so it costs nothing.
+
 Run C: the same with `AGC_SKILLS=0`. Pick the model with `AGC_MODEL` (default: the CLI's default).
 `AGC_TIMEOUT` limits one trial (default 3600 s).
 
