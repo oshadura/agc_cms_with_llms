@@ -3,7 +3,9 @@
 The reference is a JSON file with poi_val and poi_err from the reference
 implementation at the same settings. The check fails while that file is absent
 or holds no numbers: a fit that cannot be compared has not been checked.
-pt_res_up uses random smearing, so the fit moves by about 0.005 between runs.
+The tolerance covers differences between the agent's analysis and the reference:
+agent-written analyses spread by about 0.005. pt_res_up smearing is deterministic,
+so the same code gives the same fit; unseeded, identical runs differed by up to 0.002.
 """
 
 from __future__ import annotations

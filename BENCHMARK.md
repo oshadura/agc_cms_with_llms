@@ -41,7 +41,8 @@ Every trial records the model, the commit of this repository, the runner, the sk
 
 `bench_ht_4j1b` is deliberately small physics (uproot, awkward, hist; no Dask, coffea or ServiceX), so a failure points at access, not at the analysis.
 `bench_agc_2files` is the whole AGC (coffea, Dask, corrections, cabinetry fit) built through the server's notebook tools: a long task with many files.
-Its reference fit, `benchmarks/reference/fit_2_files.json`, is `cms_original_agc` at the same settings; the fit check allows 0.02 in `ttbar_norm`, since `pt_res_up` smears at random.
+Its reference fit, `benchmarks/reference/fit_2_files.json`, is `cms_original_agc` at the same settings; the fit check allows 0.02 in `ttbar_norm`, for differences between the agent's analysis and the reference.
+`pt_res_up` smearing is deterministic (drawn from a hash of each jet), so the same code gives the same fit on any number of Dask workers; with the earlier unseeded smearing, identical runs differed by up to 0.002.
 A task's query is in `queries/`; `{name}` placeholders are filled from the facility profile's `vars`.
 Tasks never tell the agent to look at reference results: the check is the only comparison it may use.
 
