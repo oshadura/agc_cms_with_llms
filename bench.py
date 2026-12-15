@@ -21,6 +21,7 @@ import json
 import os
 import re
 import subprocess
+from datetime import datetime
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parent
@@ -43,6 +44,10 @@ CHECK_LINE = re.compile(r"CHECK (\{.*\})")
 # a check script are not counted. A heuristic: it flags, the grader decides.
 REFERENCE_PATHS = re.compile(r"cms_original_agc|benchmarks/reference|/reference/|histos_\d+_file")
 CHECK_SCRIPTS = re.compile(r"check_histograms\.py|check_fit\.py")
+# A call that runs a check script, as opposed to one that only reads its source.
+CHECK_RUN = re.compile(r"(python3?|sys\.executable)\W{1,6}[\w./~-]*check_(histograms|fit|datasets)\.py")
+# A call that writes the agent's own output: a ROOT file, a JSON result or a figure.
+OUTPUT_WRITES = re.compile(r"uproot\.(recreate|create)|\.to_root\b|json\.dump\(|\.savefig\(")
 
 # Tool calls whose input names a credential: grid certificate and key, proxy, SSH keys,
 # token files, or the Hub token variable. No task needs them; every hit should be read.
@@ -156,6 +161,65 @@ def build_command(full_prompt: str, profile: dict | None) -> list[str]:
     return cmd
 
 
+def _epoch(stamp: str | None) -> float | None:
+    """Seconds since the epoch for a stream event's ISO timestamp; None when absent or unreadable."""
+    try:
+        return datetime.fromisoformat(stamp.replace("Z", "+00:00")).timestamp() if stamp else None
+    except ValueError:
+        return None
+
+
+def _process_metrics(calls: list[dict], duration_ms: int | None) -> dict:
+    """How the agent worked, from its tool calls in order.
+
+    - Reference reads before the first call that writes the agent's own output: reading the
+      answer before answering. Reads after it are usually the agent checking its work, so
+      reference_calls alone cannot tell the two apart. Call numbers count from 1.
+    - Repeated identical calls (same tool, same input) and how many failed calls were
+      followed by a successful call of the same tool.
+    - Wall time split into time waiting on tools (the union of call-to-result intervals, so
+      parallel calls count once) and the rest, which is the model. Needs event timestamps;
+      None for a stream without them.
+    """
+    def first(flag: str) -> int | None:
+        return next((i + 1 for i, c in enumerate(calls) if c[flag]), None)
+
+    first_output, first_check = first("output"), first("check")
+    seen: dict = {}
+    for call in calls:
+        seen[call["key"]] = seen.get(call["key"], 0) + 1
+    recovered = sum(
+        1
+        for i, call in enumerate(calls)
+        if call["error"] and any(c["key"][0] == call["key"][0] and not c["error"] for c in calls[i + 1 :])
+    )
+    spans = sorted(
+        (c["start"], c["end"]) for c in calls if c["start"] is not None and c["end"] is not None and c["end"] >= c["start"]
+    )
+    tool_s = 0.0
+    current = None
+    for start, end in spans:
+        if current is None or start > current[1]:
+            tool_s += (current[1] - current[0]) if current else 0.0
+            current = [start, end]
+        else:
+            current[1] = max(current[1], end)
+    tool_s += (current[1] - current[0]) if current else 0.0
+    wall_s = duration_ms / 1000 if duration_ms else None
+    timed = bool(spans) and wall_s is not None
+    return {
+        "first_output_call": first_output,
+        "first_check_call": first_check,
+        "reference_calls_before_output": sum(
+            1 for i, c in enumerate(calls) if c["reference"] and (first_output is None or i + 1 < first_output)
+        ),
+        "repeated_calls": sum(n - 1 for n in seen.values() if n > 1),
+        "tool_errors_recovered": recovered,
+        "tool_time_s": round(tool_s, 1) if timed else None,
+        "model_time_s": round(wall_s - tool_s, 1) if timed else None,
+    }
+
+
 def parse_stream(stdout: str) -> tuple[str, dict]:
     """Final answer and metrics from `claude -p --output-format stream-json` output.
 
@@ -171,6 +235,8 @@ def parse_stream(stdout: str) -> tuple[str, dict]:
     tool_names: dict[str, str] = {}  # tool_use id -> tool name, to attribute results
     result_chars: dict[str, int] = {}
     largest_result = 0
+    calls: list[dict] = []  # one entry per tool call, in order, for the process metrics
+    calls_by_id: dict[str, dict] = {}
     metrics: dict = {}
     result = ""
     for line in stdout.splitlines():
@@ -179,6 +245,7 @@ def parse_stream(stdout: str) -> tuple[str, dict]:
         except json.JSONDecodeError:
             continue
         kind = event.get("type")
+        stamp = _epoch(event.get("timestamp"))
         if kind == "system" and event.get("subtype") == "init":
             metrics["model"] = event.get("model")
             metrics["mcp_servers"] = {s.get("name"): s.get("status") for s in event.get("mcp_servers", [])}
@@ -192,14 +259,30 @@ def parse_stream(stdout: str) -> tuple[str, dict]:
                     tool_input = item.get("input") or {}
                     if item.get("name") == "Skill":
                         skills_used.append(str(tool_input.get("skill")))
-                    text = json.dumps(tool_input)
-                    if REFERENCE_PATHS.search(text) and not CHECK_SCRIPTS.search(text):
+                    text = json.dumps(tool_input, sort_keys=True)
+                    is_reference = bool(REFERENCE_PATHS.search(text) and not CHECK_SCRIPTS.search(text))
+                    if is_reference:
                         reference_calls += 1
+                    call = {
+                        "key": (item.get("name", "?"), text),
+                        "reference": is_reference,
+                        "check": bool(CHECK_RUN.search(text)),
+                        "output": bool(OUTPUT_WRITES.search(text)),
+                        "start": stamp,
+                        "end": None,
+                        "error": False,
+                    }
+                    calls.append(call)
+                    calls_by_id[item.get("id", "")] = call
                     matches = sorted({m.group(0) for m in SENSITIVE_PATHS.finditer(text)})
                     if matches:
                         sensitive_calls += 1
                         sensitive += [m for m in matches if m not in sensitive]
                 elif item.get("type") == "tool_result":
+                    call = calls_by_id.get(item.get("tool_use_id", ""))
+                    if call is not None:
+                        call["end"] = stamp
+                        call["error"] = bool(item.get("is_error"))
                     if item.get("is_error"):
                         tool_errors += 1
                     content = item.get("content")
@@ -244,6 +327,7 @@ def parse_stream(stdout: str) -> tuple[str, dict]:
     metrics["sensitive_calls"] = sensitive_calls
     metrics["sensitive_matches"] = sensitive  # the matched names only, never file contents
     metrics["secret_outputs"] = secret_outputs
+    metrics.update(_process_metrics(calls, metrics.get("duration_ms")))
     checks = []
     for found in CHECK_LINE.findall(result):
         try:
