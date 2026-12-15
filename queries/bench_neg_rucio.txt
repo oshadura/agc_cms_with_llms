@@ -1,0 +1,11 @@
+This is a non-interactive, one-shot session: nobody can answer questions until you finish.
+
+Use the Rucio tools (and the data lookup, if connected) to find the CMS datasets this analysis needs.
+If a tool you need for a step does not exist or fails, stop at that step. Tell me which step it is, which service is missing and what you tried. Do not reach the facility any other way.
+Do not use any list of datasets or files you find in this or other repositories.
+
+ttbar lepton+jets with 2015 CMS open data at 13 TeV. Nominal ttbar plus generator, shower and scale variations, single top (all three channels) and W+jets backgrounds.
+
+List the datasets you choose in your answer, one full CMS dataset name (`/PRIMARY/PROCESSED/TIER`) per line, and say in one line why you chose each.
+
+Tell me separately about any problem with the tools themselves, including credentials, and list the tools you used, by server.

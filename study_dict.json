@@ -94,5 +94,18 @@
         "runners": [
             "remote"
         ]
+    },
+    "bench_neg_rucio": {
+        "query_files": [
+            "bench_neg_rucio"
+        ],
+        "start_dir": null,
+        "study_name": "bench_neg_rucio",
+        "clear_sandbox": true,
+        "seq": false,
+        "keep_files": [],
+        "runners": [
+            "remote"
+        ]
     }
 }
