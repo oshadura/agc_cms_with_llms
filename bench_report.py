@@ -2,6 +2,12 @@
 
     python bench_report.py run_archives/bench_ht_4j1b_iter0001_results.jsonl [more.jsonl ...]
     python bench_report.py run_archives/*_results.jsonl --csv > report.csv
+    python bench_report.py run_archives/*_results.jsonl --k 3     # repeatability per setup
+
+After the table, trials are grouped by setup (study id, runner, skills, facility, model) with
+n trials, c passes, pass@1 = c/n and, for --k, pass@k (at least one of k passes) and pass^k
+(all k pass), the unbiased estimates from n >= k trials. A trial with no CHECK line counts
+as not passed. When the trials quote a fit (poi_val), its mean and spread are shown too.
 
 "passed" is the CHECK line as the agent quoted it (see BENCHMARK.md, "Scoring"):
 trust it only after the grader has run the check itself.
@@ -12,7 +18,9 @@ from __future__ import annotations
 import argparse
 import csv
 import json
+import statistics
 import sys
+from math import comb
 from pathlib import Path
 
 COLUMNS = [
@@ -20,8 +28,9 @@ COLUMNS = [
     "passed", "num_turns", "tool_calls", "mcp_calls", "tool_errors", "skills_used", "reference_calls",
     "sensitive_calls", "secret_outputs", "tool_result_kchars", "largest_tool_result_kchars",
     "ref_before_output", "repeated_calls", "errors_recovered", "model_s", "tool_s",
-    "input_tokens_total", "output_tokens", "total_cost_usd", "wall_s",
+    "input_tokens_total", "output_tokens", "total_cost_usd", "wall_s", "poi_val",
 ]
+SETUP = ("id", "runner", "skills", "facility", "model")
 
 
 def kchars(n):
@@ -68,13 +77,61 @@ def rows(path: Path):
             "output_tokens": m.get("output_tokens"),
             "total_cost_usd": m.get("total_cost_usd"),
             "wall_s": m.get("wall_s"),
+            "poi_val": next((c["poi_val"] for c in checks if isinstance(c, dict) and c.get("poi_val") is not None), None),
         }
+
+
+def pass_at_k(n: int, c: int, k: int) -> float | None:
+    """Chance that at least one of k trials passes, estimated from c passes in n trials."""
+    return None if n < k else 1 - comb(n - c, k) / comb(n, k)
+
+
+def pass_hat_k(n: int, c: int, k: int) -> float | None:
+    """Chance that all k trials pass, estimated from c passes in n trials: what a user relying on the agent needs."""
+    return None if n < k else comb(c, k) / comb(n, k)
+
+
+def _fmt(x: float | None) -> str:
+    return "-" if x is None else f"{x:.2f}"
+
+
+def summary(table: list[dict], k: int) -> list[dict]:
+    """One row per setup: pass counts, pass@1, pass@k, pass^k, and the spread of the fit."""
+    groups: dict[tuple, list[dict]] = {}
+    for row in table:
+        groups.setdefault(tuple(row[c] for c in SETUP), []).append(row)
+    out = []
+    for key, trials in groups.items():
+        n, c = len(trials), sum(1 for t in trials if t["passed"] is True)
+        fits = [t["poi_val"] for t in trials if t["poi_val"] is not None]
+        out.append(
+            {
+                **dict(zip(SETUP, key)),
+                "n": n,
+                "passed": c,
+                "unscored": sum(1 for t in trials if t["passed"] is None),
+                "pass@1": _fmt(c / n),
+                f"pass@{k}": _fmt(pass_at_k(n, c, k)),
+                f"pass^{k}": _fmt(pass_hat_k(n, c, k)),
+                "fit_mean": f"{statistics.mean(fits):.4f}" if fits else "-",
+                "fit_sd": f"{statistics.stdev(fits):.4f}" if len(fits) > 1 else "-",
+            }
+        )
+    return out
+
+
+def print_table(table: list[dict], columns: list[str]) -> None:
+    widths = {c: max(len(c), *(len(str(r[c])) for r in table)) if table else len(c) for c in columns}
+    print("  ".join(c.ljust(widths[c]) for c in columns))
+    for r in table:
+        print("  ".join(str(r[c]).ljust(widths[c]) for c in columns))
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("archives", nargs="+", type=Path)
     parser.add_argument("--csv", action="store_true", help="write CSV instead of a text table")
+    parser.add_argument("--k", type=int, default=3, help="k for pass@k and pass^k in the per-setup summary (default 3)")
     args = parser.parse_args()
 
     table = [row for path in args.archives for row in rows(path)]
@@ -83,12 +140,13 @@ def main() -> int:
         writer.writeheader()
         writer.writerows(table)
         return 0
-    widths = {c: max(len(c), *(len(str(r[c])) for r in table)) if table else len(c) for c in COLUMNS}
-    print("  ".join(c.ljust(widths[c]) for c in COLUMNS))
-    for r in table:
-        print("  ".join(str(r[c]).ljust(widths[c]) for c in COLUMNS))
+    print_table(table, COLUMNS)
     passed = [r["passed"] for r in table if r["passed"] is not None]
-    print(f"\n{len(table)} trials, {sum(passed)} reported passed")
+    print(f"\n{len(table)} trials, {sum(passed)} reported passed\n")
+    setups = summary(table, args.k)
+    print_table(setups, list(setups[0]) if setups else [])
+    if any(s["n"] < args.k for s in setups):
+        print(f"\npass@{args.k} and pass^{args.k} need at least {args.k} trials of a setup; '-' marks setups with fewer.")
     return 0
 
 

@@ -112,11 +112,14 @@ Each trial is written to `run_archives/<study>_iterNNNN_results.jsonl`, with a `
 - `tool_time_s` and `model_time_s`: the wall time spent waiting on tools (call to result, parallel calls counted once) and the rest, the model. A slow trial with high `tool_time_s` was the facility computing, not the agent thinking. Both are null for a stream without event timestamps,
 - runner, skills, model, commit, facility, and the path of the raw stream in `run_archives/streams/`.
 
+For repeatability, run each setup k times (`study_manager` numbers the trials). After the table, the report groups trials by study, runner, skills, facility and model and prints n, passes, pass@1, pass@k (at least one of k trials passes) and pass^k (all k pass), the unbiased estimates from n >= k trials, plus the mean and spread of the fitted `poi_val`. pass^k is the number for a user who relies on the agent: at pass@1 = 0.8, pass^3 is about 0.5. A trial with no CHECK line counts as not passed.
+
 The final answer is the trial's `output_log`. The task asks the agent for three lists: problems with the analysis, problems with the tools or the facility, and the tools it used. The second list is what a facility needs most.
 
 ```bash
 python ../bench_report.py ../run_archives/bench_ht_4j1b_iter0001_results.jsonl     # one row per trial
 python ../bench_report.py ../run_archives/*_results.jsonl --csv > report.csv
+python ../bench_report.py ../run_archives/*_results.jsonl --k 3                # pass@k and pass^k per setup
 ```
 
 Report pass@k over at least 5 trials, and medians of the other columns.
