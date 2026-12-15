@@ -101,6 +101,8 @@ Each trial is written to `run_archives/<study>_iterNNNN_results.jsonl`, with a `
 - `checks_reported`: every `CHECK {...}` line in the agent's answer (`check_reported` is the last one); a trial passes when all of them pass,
 - `skills_used`: the skills the agent loaded with the Skill tool,
 - `reference_calls`: tool calls whose input names a reference path (`cms_original_agc`, `benchmarks/reference`, `histos_N_file...`) without running a check script. It is a heuristic for peeking at the answer key; read those calls before you count a pass,
+- `tool_result_chars` (and `tool_result_chars_by_tool`, `largest_tool_result_chars`): how much text the tools sent back into the agent's context, about 4 characters per token. Every later turn pays for it again, so this measures how agent-friendly a facility's tools are: progress bars and long logs in a result show up here,
+- `sensitive_calls` and `sensitive_matches`: tool calls whose input names a credential (grid certificate or key, proxy, SSH keys, token files such as `.servicex`, the Hub token variable). No task needs one, so it should be 0; only the matched names are recorded. `secret_outputs` counts tool results that contain a private key or a JWT,
 - runner, skills, model, commit, facility, and the path of the raw stream in `run_archives/streams/`.
 
 The final answer is the trial's `output_log`. The task asks the agent for three lists: problems with the analysis, problems with the tools or the facility, and the tools it used. The second list is what a facility needs most.

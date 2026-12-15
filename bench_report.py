@@ -18,8 +18,13 @@ from pathlib import Path
 COLUMNS = [
     "file", "id", "runner", "skills", "facility", "model", "commit", "returncode",
     "passed", "num_turns", "tool_calls", "mcp_calls", "tool_errors", "skills_used", "reference_calls",
+    "sensitive_calls", "secret_outputs", "tool_result_kchars", "largest_tool_result_kchars",
     "input_tokens_total", "output_tokens", "total_cost_usd", "wall_s",
 ]
+
+
+def kchars(n):
+    return None if n is None else round(n / 1000, 1)
 
 
 def rows(path: Path):
@@ -49,6 +54,10 @@ def rows(path: Path):
             "tool_errors": m.get("tool_errors"),
             "skills_used": ",".join(m.get("skills_used") or []) or "-",
             "reference_calls": m.get("reference_calls"),
+            "sensitive_calls": m.get("sensitive_calls"),
+            "secret_outputs": m.get("secret_outputs"),
+            "tool_result_kchars": kchars(m.get("tool_result_chars")),
+            "largest_tool_result_kchars": kchars(m.get("largest_tool_result_chars")),
             "input_tokens_total": m.get("input_tokens_total"),
             "output_tokens": m.get("output_tokens"),
             "total_cost_usd": m.get("total_cost_usd"),
