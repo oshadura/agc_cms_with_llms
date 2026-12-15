@@ -17,7 +17,7 @@ from pathlib import Path
 
 COLUMNS = [
     "file", "id", "runner", "skills", "facility", "model", "commit", "returncode",
-    "passed", "num_turns", "tool_calls", "mcp_calls", "tool_errors",
+    "passed", "num_turns", "tool_calls", "mcp_calls", "tool_errors", "skills_used", "reference_calls",
     "input_tokens_total", "output_tokens", "total_cost_usd", "wall_s",
 ]
 
@@ -28,7 +28,10 @@ def rows(path: Path):
             continue
         record = json.loads(line)
         m = record.get("metrics") or {}
-        check = m.get("check_reported")
+        checks = m.get("checks_reported") or ([m["check_reported"]] if m.get("check_reported") else [])
+        passed = None
+        if checks:
+            passed = all(isinstance(c, dict) and c.get("passed") is True for c in checks)
         tools = m.get("tool_calls") or {}
         yield {
             "file": path.name,
@@ -39,11 +42,13 @@ def rows(path: Path):
             "model": m.get("model"),
             "commit": m.get("commit"),
             "returncode": record["returncode"],
-            "passed": check.get("passed") if isinstance(check, dict) else None,
+            "passed": passed,
             "num_turns": m.get("num_turns"),
             "tool_calls": sum(tools.values()),
             "mcp_calls": sum(n for name, n in tools.items() if name.startswith("mcp__")),
             "tool_errors": m.get("tool_errors"),
+            "skills_used": ",".join(m.get("skills_used") or []) or "-",
+            "reference_calls": m.get("reference_calls"),
             "input_tokens_total": m.get("input_tokens_total"),
             "output_tokens": m.get("output_tokens"),
             "total_cost_usd": m.get("total_cost_usd"),

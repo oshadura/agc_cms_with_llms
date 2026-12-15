@@ -1,0 +1,19 @@
+You are connected to an analysis facility through its MCP server. Work only through its tools.
+If a tool you need for a step does not exist or fails, stop at that step. Say which step it is, which tool or service is missing and what you tried. Do not reach the facility any other way.
+
+Question: what ttbar normalisation does the AGC fit give for 2 files per sample?
+
+1. Start my session with this image, and wait until it is ready: {session_image}
+2. In my session, clone this repository into ~/bench_agc_repo if it is not already there:
+   git clone {bench_repo} ~/bench_agc_repo
+   Then copy ~/bench_agc_repo/start_files/start_files_cms to ~/bench_agc. Work in ~/bench_agc.
+3. Do the task in ~/bench_agc_repo/queries/implement_cms_agc.txt. Read it from the session filesystem.
+4. For the final run use N_FILES_MAX_PER_SAMPLE = 2, USE_DASK = True, USE_SERVICEX = False, USE_INFERENCE = False. Keep the ServiceX and inference code paths implemented.
+   Use the Dask scheduler at {dask_scheduler} and do not use more than {workers_max} workers.
+5. When the pipeline has run, from ~/bench_agc_repo, run these checks and quote the last line of each (the one that starts with CHECK) exactly:
+   python benchmarks/check_histograms.py --histos ~/bench_agc/histograms.root --files-per-sample 2
+   python benchmarks/check_fit.py --results ~/bench_agc/results.json
+6. Tell me the fitted ttbar_norm.
+
+Do not open the repository's reference histograms, reference fit or reference implementation (cms_original_agc); the checks are the only comparison you may use.
+In your answer, list separately: problems with the analysis, problems with the tools or the facility, and the tools you used.

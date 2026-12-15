@@ -101,7 +101,7 @@ def promptClaude(identifier: str, query: str):
         os.makedirs(cwd, exist_ok=True)
     print(f"Running Claude ({RUNNER} mode, skills {'on' if bench.SKILLS else 'off'}, timeout {TIMEOUT}s)...")
     try:
-        process = subprocess.run(cmd, cwd=cwd, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=TIMEOUT)
+        process = subprocess.run(cmd, cwd=cwd, env=bench.run_env(), stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=TIMEOUT)
         stdout, stderr, returncode = process.stdout, process.stderr, process.returncode
     except subprocess.TimeoutExpired as e:
         to_str = lambda b: b.decode(errors="replace") if isinstance(b, bytes) else (b or "")

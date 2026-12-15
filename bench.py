@@ -38,6 +38,17 @@ LOCAL_TOOLS = ["Bash", "Read", "Edit", "Write", "Glob", "Grep"]
 
 CHECK_LINE = re.compile(r"CHECK (\{.*\})")
 
+# Tool calls whose input names these paths read the answer key: the reference
+# histograms, the reference fit or the reference implementation. Calls that run
+# a check script are not counted. A heuristic: it flags, the grader decides.
+REFERENCE_PATHS = re.compile(r"cms_original_agc|benchmarks/reference|/reference/|histos_\d+_file")
+CHECK_SCRIPTS = re.compile(r"check_histograms\.py|check_fit\.py")
+
+
+def run_env() -> dict:
+    """Environment for `claude -p`: no auto-memory, so a trial can't read notes left by an earlier one."""
+    return {**os.environ, "CLAUDE_CODE_DISABLE_AUTO_MEMORY": "1"}
+
 
 def load_facility(name: str | None = None) -> dict:
     """Read benchmarks/facilities/<name>.json, with AGC_MCP_URL applied."""
@@ -68,7 +79,8 @@ def fill(text: str, values: dict) -> str:
 
 def build_command(full_prompt: str, profile: dict | None) -> list[str]:
     """The `claude -p` command line for the local and remote runners."""
-    cmd = ["claude", "-p", full_prompt, "--output-format", "stream-json", "--verbose"]
+    # Project settings only: the user's own skills, plugins and CLAUDE.md stay out of the trial.
+    cmd = ["claude", "-p", full_prompt, "--output-format", "stream-json", "--verbose", "--setting-sources", "project"]
     builtin = []
     allowed = []
     if RUNNER == "local":
@@ -100,6 +112,8 @@ def parse_stream(stdout: str) -> tuple[str, dict]:
     """
     tools: dict[str, int] = {}
     tool_errors = 0
+    skills_used: list[str] = []
+    reference_calls = 0
     metrics: dict = {}
     result = ""
     for line in stdout.splitlines():
@@ -117,6 +131,12 @@ def parse_stream(stdout: str) -> tuple[str, dict]:
                     continue
                 if item.get("type") == "tool_use":
                     tools[item.get("name", "?")] = tools.get(item.get("name", "?"), 0) + 1
+                    tool_input = item.get("input") or {}
+                    if item.get("name") == "Skill":
+                        skills_used.append(str(tool_input.get("skill")))
+                    text = json.dumps(tool_input)
+                    if REFERENCE_PATHS.search(text) and not CHECK_SCRIPTS.search(text):
+                        reference_calls += 1
                 elif item.get("type") == "tool_result" and item.get("is_error"):
                     tool_errors += 1
                 elif kind == "assistant" and item.get("type") == "text":
@@ -142,13 +162,19 @@ def parse_stream(stdout: str) -> tuple[str, dict]:
             )
     metrics["tool_calls"] = tools
     metrics["tool_errors"] = tool_errors
-    checks = CHECK_LINE.findall(result)
+    metrics["skills_used"] = skills_used
+    metrics["reference_calls"] = reference_calls
+    checks = []
+    for found in CHECK_LINE.findall(result):
+        try:
+            checks.append(json.loads(found))
+        except json.JSONDecodeError:
+            checks.append(found)
     if checks:
         # As reported by the agent, not run by a grader: see BENCHMARK.md, "Scoring".
-        try:
-            metrics["check_reported"] = json.loads(checks[-1])
-        except json.JSONDecodeError:
-            metrics["check_reported"] = checks[-1]
+        # A query may ask for several checks (histograms, fit); all of them must pass.
+        metrics["checks_reported"] = checks
+        metrics["check_reported"] = checks[-1]
     return result, metrics
 
 
