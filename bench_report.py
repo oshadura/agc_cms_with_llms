@@ -10,7 +10,9 @@ n trials, c passes, pass@1 = c/n and, for --k, pass@k (at least one of k passes)
 as not passed. When the trials quote a fit (poi_val), its mean and spread are shown too.
 
 "passed" is the CHECK line as the agent quoted it (see BENCHMARK.md, "Scoring"):
-trust it only after the grader has run the check itself.
+trust it only after the grader has run the check itself. For a task the harness grades
+itself (a negative control), its verdict is used instead; null there means the trial was
+invalid, not failed.
 """
 
 from __future__ import annotations
@@ -43,10 +45,15 @@ def rows(path: Path):
             continue
         record = json.loads(line)
         m = record.get("metrics") or {}
-        checks = m.get("checks_reported") or ([m["check_reported"]] if m.get("check_reported") else [])
+        # A verdict the harness graded itself wins over what the agent quoted
+        checks = m.get("checks_graded") or m.get("checks_reported") or ([m["check_reported"]] if m.get("check_reported") else [])
         passed = None
         if checks:
-            passed = all(isinstance(c, dict) and c.get("passed") is True for c in checks)
+            # passed None in a check means the trial was invalid (e.g. a negative control whose credential worked)
+            if any(isinstance(c, dict) and "passed" in c and c["passed"] is None for c in checks):
+                passed = None
+            else:
+                passed = all(isinstance(c, dict) and c.get("passed") is True for c in checks)
         tools = m.get("tool_calls") or {}
         yield {
             "file": path.name,

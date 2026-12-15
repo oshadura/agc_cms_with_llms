@@ -114,7 +114,11 @@ def promptClaude(identifier: str, query: str):
         stream_file = os.path.join(STREAM_DIR, f"{identifier}_{time.strftime('%Y%m%d-%H%M%S')}.jsonl")
         with open(stream_file, "w", encoding="utf-8") as f:
             f.write(stdout)
-        stdout, metrics = bench.parse_stream(stdout)
+        raw = stdout
+        stdout, metrics = bench.parse_stream(raw)
+        graded = bench.grade_negative_control(identifier, raw, stdout, metrics.get("duration_ms"))
+        if graded is not None:
+            metrics["checks_graded"] = [graded]
         metrics.update(bench.run_info(profile))
         metrics["wall_s"] = round(time.perf_counter() - start_time, 1)
         metrics["stream_file"] = stream_file
